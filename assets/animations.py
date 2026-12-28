@@ -59,36 +59,18 @@ def build_ambient_particles_html() -> str:
         '<span class="rw-bg-coord rw-bg-coord-3">26.9124° N · 75.7873° E</span>'
         '<span class="rw-bg-coord rw-bg-coord-4">64.1466° N · 21.9426° W</span>'
     )
-    bg_svg = (
-        '<svg class="rw-bg-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
-        # Fine sweeping flight arcs across outer edges
-        '<path id="rwBgArc1" class="rw-bg-arc" d="M-40,210 Q380,40 820,170 T1480,120" fill="none" stroke="rgba(35,75,58,0.28)" stroke-width="1.4" stroke-dasharray="7 9"/>'
-        '<path id="rwBgArc2" class="rw-bg-arc rw-bg-arc-slow" d="M-30,740 Q420,560 900,720 T1490,620" fill="none" stroke="rgba(184,155,106,0.34)" stroke-width="1.4" stroke-dasharray="6 10"/>'
-        # Faint orbital arc + infinity whisper in lower right corner
-        '<ellipse cx="1290" cy="770" rx="220" ry="72" transform="rotate(-14 1290 770)" fill="none" stroke="rgba(35,75,58,0.14)" stroke-width="1.1"/>'
-        '<path class="rw-bg-arc" d="M1260,150 C1232,118 1172,118 1172,150 C1172,182 1232,182 1260,150 C1288,118 1348,118 1348,150 C1348,182 1288,182 1260,150 Z" fill="none" stroke="rgba(184,155,106,0.24)" stroke-width="1.3" stroke-dasharray="14 18"/>'
-        # Moving aircraft along flight arcs
-        '<g class="rw-bg-plane"><polygon points="9,0 -6,-5 -3,0 -6,5" fill="rgba(35,75,58,0.58)"/>'
-        '<animateMotion dur="26s" repeatCount="indefinite" rotate="auto"><mpath href="#rwBgArc1"/></animateMotion></g>'
-        '<g class="rw-bg-plane"><polygon points="8,0 -5.5,-4.2 -2.5,0 -5.5,4.2" fill="rgba(184,155,106,0.68)"/>'
-        '<animateMotion dur="32s" repeatCount="indefinite" rotate="auto"><mpath href="#rwBgArc2"/></animateMotion></g>'
-        # Subtle glowing destination beacons along edges
-        '<circle cx="132" cy="148" r="3" fill="#B89B6A" opacity="0.5"/>'
-        '<circle cx="132" cy="148" r="10" fill="none" stroke="#B89B6A" stroke-width="1" class="rw-bg-beacon"/>'
-        '<circle cx="1318" cy="150" r="3" fill="#234B3A" opacity="0.45"/>'
-        '<circle cx="1318" cy="150" r="11" fill="none" stroke="#234B3A" stroke-width="1" class="rw-bg-beacon rw-bg-beacon-2"/>'
-        '<circle cx="96" cy="698" r="2.8" fill="#234B3A" opacity="0.42"/>'
-        '<circle cx="96" cy="698" r="10" fill="none" stroke="#234B3A" stroke-width="1" class="rw-bg-beacon rw-bg-beacon-2"/>'
-        '<circle cx="1338" cy="645" r="3" fill="#B89B6A" opacity="0.48"/>'
-        '<circle cx="1338" cy="645" r="11" fill="none" stroke="#B89B6A" stroke-width="1" class="rw-bg-beacon"/>'
-        '</svg>'
+    beacons = (
+        '<span class="rw-bg-beacon-html" style="left:6%;top:18%;"></span>'
+        '<span class="rw-bg-beacon-html rw-bg-beacon-green" style="right:5%;top:16%;"></span>'
+        '<span class="rw-bg-beacon-html rw-bg-beacon-green" style="left:7%;bottom:20%;"></span>'
+        '<span class="rw-bg-beacon-html" style="right:6%;bottom:24%;"></span>'
     )
     return _flatten_html(
         '<div class="rw-ambient-layer" aria-hidden="true">'
         '<div class="rw-amb-glow rw-amb-glow-1"></div>'
         '<div class="rw-amb-glow rw-amb-glow-2"></div>'
         '<div class="rw-amb-mist"></div>'
-        f"{bg_svg}"
+        f"{beacons}"
         f"{coords}"
         f"{dots}"
         "</div>"
