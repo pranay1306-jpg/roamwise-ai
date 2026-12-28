@@ -403,6 +403,17 @@ def generate_demo_travel_plan(
         "Quality Review",
         f"Completed audit: QA score {review.overall_score}/100 · 0 schedule conflicts · distance feasible.",
     )
+    total_ms = sum(ev.duration_ms for ev in trace)
+    trace.insert(
+        0,
+        AgentTraceEvent(
+            agent_name="TravelCoordinator",
+            stage="Orchestration",
+            status="completed",
+            summary=f"[Demo Mode] Orchestrated 7 specialist stages ({total_ms / 1000:.2f}s).",
+            duration_ms=total_ms,
+        ),
+    )
 
     # Map locations
     map_pins = [

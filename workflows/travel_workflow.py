@@ -453,7 +453,15 @@ async def run_travel_planning_pipeline(
         except Exception as second_err:
             if not allow_demo_fallback:
                 raise second_err
-            reason = f"Live ADK error ({type(second_err).__name__}: {str(second_err)[:110]})"
+            err_str = str(second_err)
+            if "503" in err_str or "UNAVAILABLE" in err_str:
+                reason = "Gemini is temporarily busy (503) — generated via offline Demo Mode"
+            elif "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                reason = "Gemini rate limit reached (429) — generated via offline Demo Mode"
+            elif "API_KEY" in err_str or "401" in err_str or "403" in err_str:
+                reason = "Gemini API key rejected — generated via offline Demo Mode"
+            else:
+                reason = f"Live AI temporarily unavailable ({type(second_err).__name__}) — generated via offline Demo Mode"
             return generate_demo_travel_plan(
                 req,
                 progress_callback=progress_callback,

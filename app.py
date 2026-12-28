@@ -390,7 +390,7 @@ def page_home(storage: TripStorage, config) -> None:
     # First-time user onboarding strip (auto-hidden once trips exist or dismissed)
     recent_trips = storage.list_trips(limit=12)
     if not recent_trips and not st.session_state.get("dismiss_onboarding"):
-        o1, o2 = st.columns([5.2, 0.8])
+        o1, o2 = st.columns([4.6, 1.4])
         with o1:
             render_html("""
                 <div class="rw-onboard">
@@ -1089,7 +1089,7 @@ def page_itinerary(storage: TripStorage) -> None:
         """)
 
     # Action bar
-    ac1, ac2, ac3, ac4 = st.columns([1.05, 1.15, 1.15, 1.15])
+    ac1, ac2, ac3, ac4 = st.columns([0.95, 1.25, 1.4, 1.4])
     with ac1:
         if st.button("Save trip", type="primary", width="stretch"):
             storage.save_trip(plan)
@@ -1365,7 +1365,7 @@ def page_budget() -> None:
         formatted_total=money(bb.total_estimated_usd),
         formatted_budget=money(bb.user_budget_usd),
     )
-    st.iframe(counters_html, height=168)
+    st.iframe(counters_html, height=225)
 
     df_cat = pd.DataFrame([
         {
@@ -1390,7 +1390,7 @@ def page_budget() -> None:
                 values="estimated_local",
                 hole=0.58,
                 color_discrete_sequence=CHART_PALETTE,
-                title=f"Cost allocation by category ({cur})",
+                title=f"Cost allocation ({cur})",
             )
             fig_donut.update_traces(textinfo="percent", textfont_size=11)
             fig_donut.update_layout(
@@ -1426,7 +1426,7 @@ def page_budget() -> None:
                 title_font=dict(family="Manrope, Inter, sans-serif", size=15, color="#252824"),
                 xaxis=dict(title="", gridcolor="#E8EAE6", zeroline=False),
                 yaxis=dict(title=""),
-                margin=dict(t=46, b=24, l=10, r=58),
+                margin=dict(t=46, b=24, l=10, r=98),
                 height=340,
                 transition=dict(duration=500, easing="cubic-in-out"),
             )
@@ -1478,8 +1478,8 @@ def page_budget() -> None:
                         "increasing": {"color": "#B96B4B"},
                         "decreasing": {"color": "#234B3A"},
                     },
-                    number={"prefix": sym, "valueformat": ",.0f", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 24}},
-                    title={"text": f"Estimated vs. target ({cur})", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 15}},
+                    number={"prefix": sym, "valueformat": ",.0f", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 20}},
+                    title={"text": f"Estimated vs. target ({cur})", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 14}},
                     gauge={
                         "axis": {"range": [0, max(bud_loc * 1.25, est_loc * 1.15)], "tickcolor": "#5E635A"},
                         "bar": {"color": "#234B3A" if bb.within_budget else "#B96B4B"},
@@ -1492,7 +1492,7 @@ def page_budget() -> None:
             fig_gauge.update_layout(
                 paper_bgcolor="#FFFFFF",
                 font=chart_font,
-                margin=dict(t=50, b=16, l=24, r=24),
+                margin=dict(t=48, b=18, l=28, r=28),
                 height=300,
             )
             st.plotly_chart(fig_gauge, width="stretch")
@@ -1510,8 +1510,14 @@ def page_budget() -> None:
     st.dataframe(display_df, width="stretch", hide_index=True)
 
     st.markdown("### Cost-saving suggestions")
+    import re as _re
     for s in bb.saving_suggestions:
-        st.markdown(f"- {s}")
+        localized = _re.sub(
+            r"\$([\d,]+(?:\.\d+)?)",
+            lambda m: money(float(m.group(1).replace(",", ""))),
+            s,
+        )
+        st.markdown(f"- {localized}")
 
 
 # -------------------------------------------------------------------------
