@@ -6,6 +6,12 @@ import unicodedata
 
 from fpdf import FPDF
 
+from utils.currency import (
+    ExchangeRateSnapshot,
+    format_date_in,
+    format_money,
+    get_exchange_rates,
+)
 from utils.schemas import TravelPlanResult
 
 # Brand colors (RGB) matching the RoamWise AI Dark Navy & Soft Cream palette
@@ -101,8 +107,19 @@ def _section_heading(pdf: RoamWisePDF, title: str) -> None:
     pdf.ln(3)
 
 
-def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
+def generate_itinerary_pdf(
+    plan: TravelPlanResult,
+    currency: str = "INR",
+    fx_snapshot: ExchangeRateSnapshot | None = None,
+    date_format: str = "DD-MM-YYYY",
+) -> bytes:
     """Render a TravelPlanResult into polished PDF bytes ready for download."""
+    snap = fx_snapshot or get_exchange_rates()
+    code = (currency or "INR").upper()
+
+    def _m(usd: float, dec: int = 0) -> str:
+        return format_money(usd, currency=code, snapshot=snap, decimals=dec, for_pdf=True)
+
     pdf = RoamWisePDF(plan.title)
     pdf.set_margins(14, 16, 14)
     pdf.add_page()
@@ -136,8 +153,8 @@ def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
     gap = 2.6
     metrics = [
         ("ROUTE", f"{plan.request.origin[:14]} -> {plan.request.destination[:14]}"),
-        ("DATES", f"{plan.request.start_date} ({plan.request.duration_days}d)"),
-        ("BUDGET EST.", f"${plan.budget_breakdown.total_estimated_usd:,.0f} / ${plan.request.total_budget_usd:,.0f}"),
+        ("DATES", f"{format_date_in(plan.request.start_date, date_format)} ({plan.request.duration_days}d)"),
+        ("BUDGET EST.", f"{_m(plan.budget_breakdown.total_estimated_usd)} / {_m(plan.request.total_budget_usd)}"),
         ("ECO / REVIEW", f"Eco {plan.sustainability_plan.eco_score}/100  |  QA {plan.review_report.overall_score}/100"),
     ]
     start_x = 14
@@ -182,38 +199,43 @@ def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
     pdf.set_fill_color(*NAVY_MID)
     pdf.set_text_color(248, 244, 236)
     pdf.set_font("Helvetica", "B", 8.5)
-    col_widths = [48, 30, 22, 30, 52]
-    headers = ["Category", "Estimated (USD)", "Share", "Per Person", "Notes"]
+    col_widths = [44, 34, 20, 34, 50]
+    headers = ["Category", f"Estimated ({code})", "Share", f"Per Person ({code})", "Notes"]
     for w, h in zip(col_widths, headers):
         pdf.cell(w, 7, h, border=0, fill=True)
     pdf.ln()
 
-    pdf.set_font("Helvetica", "", 8.2)
+    pdf.set_font("Helvetica", "", 8.0)
     for i, cat in enumerate(plan.budget_breakdown.categories):
         fill = i % 2 == 1
         pdf.set_fill_color(*CREAM)
         pdf.set_text_color(*CHARCOAL)
         row = [
             cat.category,
-            f"${cat.estimated_usd:,.2f}",
+            _m(cat.estimated_usd),
             f"{cat.share_pct:.1f}%",
-            f"${cat.per_person_usd:,.2f}",
-            _safe_text(cat.notes)[:44],
+            _m(cat.per_person_usd),
+            _safe_text(cat.notes)[:40],
         ]
         for w, val in zip(col_widths, row):
             pdf.cell(w, 6.5, _safe_text(val), border=0, fill=fill)
         pdf.ln()
 
     pdf.set_fill_color(234, 226, 208)
-    pdf.set_font("Helvetica", "B", 8.8)
+    pdf.set_font("Helvetica", "B", 8.4)
     pdf.set_text_color(*NAVY)
     status_note = "Within Budget" if plan.budget_breakdown.within_budget else "Adjusted - Review"
-    pdf.cell(48, 7, "Total Estimated", fill=True)
-    pdf.cell(30, 7, f"${plan.budget_breakdown.total_estimated_usd:,.2f}", fill=True)
-    pdf.cell(22, 7, f"{plan.budget_breakdown.utilization_pct:.1f}%", fill=True)
-    pdf.cell(30, 7, f"${plan.budget_breakdown.per_person_total_usd:,.2f}", fill=True)
-    pdf.cell(52, 7, status_note, fill=True)
-    pdf.ln(8)
+    pdf.cell(44, 7, "Total Estimated", fill=True)
+    pdf.cell(34, 7, _m(plan.budget_breakdown.total_estimated_usd), fill=True)
+    pdf.cell(20, 7, f"{plan.budget_breakdown.utilization_pct:.1f}%", fill=True)
+    pdf.cell(34, 7, _m(plan.budget_breakdown.per_person_total_usd), fill=True)
+    pdf.cell(50, 7, status_note, fill=True)
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "I", 7.3)
+    pdf.set_text_color(*MUTED)
+    pdf.set_x(14)
+    pdf.multi_cell(182, 3.8, _safe_text(snap.disclaimer(code)), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
 
     # Day-by-Day Itinerary
     _section_heading(pdf, "Day-by-Day Itinerary")
@@ -226,7 +248,7 @@ def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
         pdf.cell(
             0,
             7.5,
-            _safe_text(f"  Day {day.day_number}  |  {day.date_str}  -  {day.theme}"),
+            _safe_text(f"  Day {day.day_number}  |  {format_date_in(day.date_str, date_format)}  -  {day.theme}"),
             fill=True,
             new_x="LMARGIN",
             new_y="NEXT",
@@ -238,7 +260,7 @@ def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
             0,
             5.5,
             _safe_text(
-                f"  Focus: {day.neighborhood_focus}   |   Est. Daily Spend: ${day.daily_estimated_cost_usd:,.0f}   |   Est. Walk: {day.walking_distance_km:.1f} km"
+                f"  Focus: {day.neighborhood_focus}   |   Est. Daily Spend: {_m(day.daily_estimated_cost_usd)}   |   Est. Walk: {day.walking_distance_km:.1f} km"
             ),
             fill=True,
             new_x="LMARGIN",
@@ -254,7 +276,7 @@ def generate_itinerary_pdf(plan: TravelPlanResult) -> bytes:
             pdf.cell(
                 0,
                 5,
-                _safe_text(f"{block.slot.upper()} ({block.time_range})  -  {block.title}  [~${block.estimated_cost_usd:,.0f}]"),
+                _safe_text(f"{block.slot.upper()} ({block.time_range})  -  {block.title}  [~{_m(block.estimated_cost_usd)}]"),
                 new_x="LMARGIN",
                 new_y="NEXT",
             )

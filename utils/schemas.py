@@ -32,6 +32,8 @@ FoodPreference = Literal[
     "No Restrictions",
     "Vegetarian",
     "Vegan",
+    "Jain",
+    "Non-Vegetarian",
     "Halal",
     "Gluten-Free",
     "Pescatarian",

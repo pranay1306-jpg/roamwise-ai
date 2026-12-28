@@ -1241,15 +1241,23 @@ def build_budget_counters_html(
     within_budget: bool,
     travelers: int,
     duration_days: int,
+    currency_symbol: str = "₹",
+    locale: str = "en-IN",
+    formatted_total: str | None = None,
+    formatted_budget: str | None = None,
 ) -> str:
-    """Animated numeric counters and budget utilization progress bar."""
+    """Animated numeric counters and budget utilization progress bar (INR / multi-currency)."""
     rem_label = "Budget remaining" if within_budget else "Over budget target"
-    rem_color = "#285C45" if within_budget else "#9A563B"
+    rem_color = "#234B3A" if within_budget else "#9A563B"
     rem_sign = "" if within_budget else "-"
     rem_abs = abs(remaining_or_over)
     bar_width = max(2.0, min(100.0, utilization_pct))
-    bar_color = "#285C45" if within_budget else "#C77B5B"
+    bar_color = "#234B3A" if within_budget else "#B96B4B"
     trav_lbl = f"{travelers} traveller{'s' if travelers > 1 else ''}"
+    sym_js = json.dumps(currency_symbol)
+    loc_js = json.dumps(locale)
+    lbl_total = formatted_total or f"{currency_symbol}{round(total_estimated):,}"
+    lbl_budget = formatted_budget or f"{currency_symbol}{round(user_budget):,}"
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -1260,28 +1268,28 @@ def build_budget_counters_html(
   html, body {{
     background: transparent;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    color: #252824;
+    color: #252820;
   }}
   .strip {{
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     background: #FFFFFF;
-    border: 1px solid #E8EAE6;
+    border: 1px solid #E5E3D9;
     border-radius: 10px;
     overflow: hidden;
   }}
   .cell {{
     padding: 15px 18px;
-    border-right: 1px solid #E8EAE6;
+    border-right: 1px solid #E5E3D9;
   }}
   .cell:last-child {{ border-right: none; }}
-  .label {{ font-size: 12px; font-weight: 500; color: #777C76; margin-bottom: 4px; }}
-  .val {{ font-family: 'Manrope', 'Inter', sans-serif; font-size: 22px; font-weight: 700; line-height: 1.2; }}
-  .hint {{ font-size: 12px; color: #777C76; margin-top: 3px; }}
+  .label {{ font-size: 12px; font-weight: 500; color: #5E635A; margin-bottom: 4px; }}
+  .val {{ font-family: 'Inter', sans-serif; font-size: 21px; font-weight: 700; line-height: 1.2; }}
+  .hint {{ font-size: 11.5px; color: #5E635A; margin-top: 3px; }}
   .bar-wrap {{
     margin-top: 10px;
     background: #FFFFFF;
-    border: 1px solid #E8EAE6;
+    border: 1px solid #E5E3D9;
     border-radius: 10px;
     padding: 11px 16px 12px 16px;
   }}
@@ -1289,10 +1297,10 @@ def build_budget_counters_html(
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: #777C76;
+    color: #5E635A;
     margin-bottom: 7px;
   }}
-  .bar-top strong {{ color: #252824; font-weight: 600; }}
+  .bar-top strong {{ color: #252820; font-weight: 600; }}
   .track {{
     width: 100%;
     height: 8px;
@@ -1309,7 +1317,7 @@ def build_budget_counters_html(
   }}
   @media (max-width: 720px) {{
     .strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
-    .cell {{ border-bottom: 1px solid #E8EAE6; }}
+    .cell {{ border-bottom: 1px solid #E5E3D9; }}
   }}
   @media (prefers-reduced-motion: reduce) {{
     .fill {{ transition: none; width: {bar_width:.1f}%; }}
@@ -1320,43 +1328,45 @@ def build_budget_counters_html(
   <div class="strip">
     <div class="cell">
       <div class="label">Total estimated cost</div>
-      <div class="val" id="cTotal">$0</div>
-      <div class="hint">{utilization_pct:.1f}% of ${user_budget:,.0f} target</div>
+      <div class="val" id="cTotal">{_esc(currency_symbol)}0</div>
+      <div class="hint">{utilization_pct:.1f}% of {_esc(lbl_budget)} target</div>
     </div>
     <div class="cell">
       <div class="label">{rem_label}</div>
-      <div class="val" id="cRem" style="color:{rem_color};">{rem_sign}$0</div>
+      <div class="val" id="cRem" style="color:{rem_color};">{rem_sign}{_esc(currency_symbol)}0</div>
       <div class="hint">{'Within target ceiling' if within_budget else 'Consider adjustments below'}</div>
     </div>
     <div class="cell">
       <div class="label">Cost per person</div>
-      <div class="val" id="cPP">$0</div>
+      <div class="val" id="cPP">{_esc(currency_symbol)}0</div>
       <div class="hint">{trav_lbl}</div>
     </div>
     <div class="cell">
       <div class="label">Estimated daily average</div>
-      <div class="val" id="cDay">$0</div>
+      <div class="val" id="cDay">{_esc(currency_symbol)}0</div>
       <div class="hint">{duration_days} days total</div>
     </div>
   </div>
   <div class="bar-wrap">
     <div class="bar-top">
       <span><strong>Budget utilization</strong> ({utilization_pct:.1f}%)</span>
-      <span>${total_estimated:,.0f} estimated / ${user_budget:,.0f} target</span>
+      <span>{_esc(lbl_total)} estimated / {_esc(lbl_budget)} target</span>
     </div>
     <div class="track"><div class="fill" id="barFill"></div></div>
   </div>
 <script>
 (function() {{
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SYM = {sym_js};
+  const LOC = {loc_js};
   const targets = [
-    {{ id: 'cTotal', val: {total_estimated:.2f}, prefix: '$' }},
-    {{ id: 'cRem', val: {rem_abs:.2f}, prefix: '{rem_sign}$' }},
-    {{ id: 'cPP', val: {per_person:.2f}, prefix: '$' }},
-    {{ id: 'cDay', val: {daily_avg:.2f}, prefix: '$' }},
+    {{ id: 'cTotal', val: {total_estimated:.2f}, prefix: SYM }},
+    {{ id: 'cRem', val: {rem_abs:.2f}, prefix: '{rem_sign}' + SYM }},
+    {{ id: 'cPP', val: {per_person:.2f}, prefix: SYM }},
+    {{ id: 'cDay', val: {daily_avg:.2f}, prefix: SYM }},
   ];
   const bar = document.getElementById('barFill');
-  const fmt = (n) => Math.round(n).toLocaleString('en-US');
+  const fmt = (n) => Math.round(n).toLocaleString(LOC);
 
   if (reduced) {{
     targets.forEach(t => document.getElementById(t.id).textContent = t.prefix + fmt(t.val));

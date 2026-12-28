@@ -24,7 +24,8 @@ Most travel planners either dump generic LLM lists with zero budget accountabili
   4. **Generated Itinerary** — Day-by-day Morning/Afternoon/Evening blocks, interactive Folium map, dining & hidden gems, sustainability breakdown, QA audit, and packing tips.
   5. **Budget Dashboard** — Interactive Plotly donut, gauge, category comparison, and daily spend charts.
   6. **Saved Trips** — Searchable SQLite trip library with one-click reload, PDF export, and delete.
-- **Styled PDF Export** — Publication-grade A4 PDF brief generated via `fpdf2` with Unicode normalization.
+- **India-Ready Currency & Regional Defaults** — Defaults to **INR (`₹`)** with Indian number formatting (`₹1,000`, `₹25,000`, `₹1,50,000`, `₹12,50,000`), lakh/crore hints, **DD-MM-YYYY** dates, `en-IN` / `Asia/Kolkata`, metric units (`km`, `°C`, `kg`), `+91` default phone code, Indian origin cities (Bengaluru, Chennai, Hyderabad, Mumbai, New Delhi, Kolkata, Kochi, Pune), **Jain / Vegetarian / Vegan / Non-Vegetarian** dining options, and official Indian passport/visa reference links for international trips. Optional display currencies (`USD`, `EUR`, `GBP`, `JPY`, `SGD`) are available in **Settings**.
+- **Styled PDF Export** — Publication-grade A4 PDF brief generated via `fpdf2` displaying converted INR amounts with FX source/date disclaimers and Unicode normalization.
 - **Honest Offline Demo Mode Fallback** — If `GOOGLE_API_KEY` is absent (or toggled off), RoamWise AI runs a clearly labeled offline sample engine so the full application can be explored immediately without fake live-AI claims.
 
 ---

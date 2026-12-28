@@ -26,8 +26,20 @@ from assets.animations import (
 )
 from database.storage import TripStorage
 from tools.pdf_export import generate_itinerary_pdf
-from tools.travel_data import FEATURED_DESTINATIONS
+from tools.travel_data import FEATURED_DESTINATIONS, get_visa_guidance_for_india
 from utils.config import get_config
+from utils.currency import (
+    INDIA_DEFAULTS,
+    INDIAN_ORIGIN_CITIES,
+    SUPPORTED_CURRENCIES,
+    convert_from_usd,
+    convert_to_usd,
+    format_date_in,
+    format_inr_compact,
+    format_money,
+    get_exchange_rates,
+    is_domestic_india,
+)
 from utils.schemas import TravelPlanResult
 from utils.validators import get_budget_warnings, validate_trip_inputs
 from workflows.travel_workflow import run_travel_planning_sync
@@ -76,11 +88,15 @@ FOOD_OPTIONS = [
     "No Restrictions",
     "Vegetarian",
     "Vegan",
+    "Jain",
+    "Non-Vegetarian",
     "Halal",
     "Gluten-Free",
     "Pescatarian",
     "Local Street Food Lover",
 ]
+
+COMPANION_MODES = ["Couple", "Family", "Friends", "Solo"]
 
 ACCOMMODATION_OPTIONS = [
     "Hostel / Guesthouse",
@@ -209,10 +225,31 @@ def init_state() -> None:
         "dismiss_onboarding": False,
         "pref_auto_save": True,
         "pref_default_style": "Balanced",
+        "pref_currency": INDIA_DEFAULTS["currency"],
+        "pref_country": INDIA_DEFAULTS["country"],
+        "pref_timezone": INDIA_DEFAULTS["timezone"],
+        "pref_date_format": INDIA_DEFAULTS["date_format"],
     }
     for key, val in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = val
+
+
+def active_currency() -> str:
+    code = str(st.session_state.get("pref_currency", "INR")).upper()
+    return code if code in SUPPORTED_CURRENCIES else "INR"
+
+
+def active_date_format() -> str:
+    return str(st.session_state.get("pref_date_format", "DD-MM-YYYY"))
+
+
+def money(amount_usd: float, decimals: int = 0) -> str:
+    return format_money(amount_usd, currency=active_currency(), snapshot=get_exchange_rates(), decimals=decimals)
+
+
+def fmt_date(value: object) -> str:
+    return format_date_in(value, date_format=active_date_format())
 
 
 def go_to(page_name: str) -> None:
@@ -249,7 +286,7 @@ def render_destination_card(dest: dict, key_prefix: str, idx: int) -> None:
             <div class="rw-photo-desc">{esc(dest['tagline'])}</div>
             <div class="rw-photo-meta">
               <span>Best: {esc(dest['best_season'])}</span>
-              <span class="rw-photo-price">From ~${est_start:,} / 5 days</span>
+              <span class="rw-photo-price">From ~{esc(money(est_start))} / 5 days</span>
             </div>
           </div>
         </div>
@@ -400,7 +437,7 @@ def page_home(storage: TripStorage, config) -> None:
             f'<div class="rw-ed-country">{esc(country or dest["region"])}</div>'
             f'<div class="rw-ed-desc">{esc(dest["tagline"])}</div>'
             f'<div class="rw-ed-meta">'
-            f'<span>Est. from <strong>${est_start:,}</strong> / 5 days</span>'
+            f'<span>Est. from <strong>{esc(money(est_start))}</strong> / 5 days</span>'
             f'<span>Best season: <strong>{esc(dest["best_season"])}</strong></span>'
             f'<span>Eco score: <strong>{dest["eco_score"]}/100</strong></span>'
             f'</div>'
@@ -460,11 +497,11 @@ def page_home(storage: TripStorage, config) -> None:
                           <div>
                             <div style="font-weight:600;font-size:0.92rem;color:#252824;">{esc(row['title'])}</div>
                             <div style="font-size:0.8rem;color:#777C76;margin-top:0.15rem;">
-                              {esc(row['origin'])} to {esc(row['destination'])} &middot; {row['duration_days']} days &middot; {row['travelers']} traveller{'s' if row['travelers']>1 else ''} &middot; {esc(row['start_date'])}
+                              {esc(row['origin'])} to {esc(row['destination'])} &middot; {row['duration_days']} days &middot; {row['travelers']} traveller{'s' if row['travelers']>1 else ''} &middot; {esc(fmt_date(row['start_date']))}
                             </div>
                           </div>
                           <div style="text-align:right;white-space:nowrap;">
-                            <div style="font-size:0.86rem;font-weight:600;color:#252824;">${row['estimated_total_usd']:,.0f}</div>
+                            <div style="font-size:0.86rem;font-weight:600;color:#252824;">{esc(money(row['estimated_total_usd']))}</div>
                             <span class="rw-tag {mode_cls}">{mode_lbl}</span>
                           </div>
                         </div>
@@ -483,9 +520,9 @@ def page_home(storage: TripStorage, config) -> None:
             for row in upcoming[:3]:
                 render_html(f"""
                     <div class="rw-card" style="padding:0.85rem 1rem;margin-bottom:0.5rem;">
-                      <div style="font-size:0.78rem;color:#285C45;font-weight:600;">{esc(row['start_date'])} &ndash; {esc(row['end_date'])}</div>
+                      <div style="font-size:0.78rem;color:#285C45;font-weight:600;">{esc(fmt_date(row['start_date']))} &ndash; {esc(fmt_date(row['end_date']))}</div>
                       <div style="font-weight:600;font-size:0.93rem;margin:0.12rem 0;">{esc(row['destination'])}</div>
-                      <div style="font-size:0.8rem;color:#777C76;">Budget ${row['user_budget_usd']:,.0f} &middot; Eco score {row['eco_score']}/100</div>
+                      <div style="font-size:0.8rem;color:#777C76;">Budget {esc(money(row['user_budget_usd']))} &middot; Eco score {row['eco_score']}/100</div>
                     </div>
                     """)
         else:
@@ -558,7 +595,7 @@ def page_explore() -> None:
         with cols[idx % 3]:
             render_destination_card(dest, "explore", idx)
             with st.expander("Destination details", expanded=False):
-                st.caption(f"Sustainability score: **{dest['eco_score']}/100** · Est. **${dest['typical_daily_usd']}/day**")
+                st.caption(f"Sustainability score: **{dest['eco_score']}/100** · Est. **{money(dest['typical_daily_usd'])}/day**")
                 st.caption("Highlights: " + ", ".join(dest["default_interests"]))
                 st.caption(f"Ideal window: {dest['best_season']}")
 
@@ -590,7 +627,18 @@ def page_plan_trip(storage: TripStorage, config) -> None:
         render_html('<div class="rw-form-section-title rw-form-section-title-first">Route</div>')
         col1, col2 = st.columns(2)
         with col1:
-            origin = st.text_input("Where are you travelling from?", value="Bengaluru, India", placeholder="e.g., London, UK")
+            origin_pick = st.selectbox(
+                "Where are you travelling from?",
+                INDIAN_ORIGIN_CITIES + ["Other city (type below)"],
+                index=0,
+            )
+            origin_custom = st.text_input(
+                "Custom departure city (if Other)",
+                value="",
+                placeholder="e.g., London, UK or Singapore",
+                label_visibility="collapsed",
+            )
+            origin = origin_custom.strip() if (origin_pick.startswith("Other") or origin_custom.strip()) else origin_pick
         with col2:
             destination = st.text_input(
                 "Where would you like to go?",
@@ -599,24 +647,46 @@ def page_plan_trip(storage: TripStorage, config) -> None:
             )
 
         render_html('<div class="rw-form-section-title">Travel dates and travellers</div>')
-        d1, d2, d3 = st.columns([1.2, 1.2, 0.9])
+        d1, d2, d3, d4 = st.columns([1.15, 1.15, 0.85, 0.95])
         with d1:
-            start_date = st.date_input("Start date", value=default_start)
+            start_date = st.date_input("Start date", value=default_start, format="DD/MM/YYYY")
         with d2:
-            end_date = st.date_input("End date", value=default_end)
+            end_date = st.date_input("End date", value=default_end, format="DD/MM/YYYY")
         with d3:
-            travelers = st.number_input("Number of travellers", min_value=1, max_value=20, value=2, step=1)
+            travelers = st.number_input("Travellers", min_value=1, max_value=20, value=2, step=1)
+        with d4:
+            companion_mode = st.selectbox("Group type", COMPANION_MODES, index=0)
 
+        fx_snap = get_exchange_rates()
+        cur = active_currency()
+        cur_sym = SUPPORTED_CURRENCIES[cur]["symbol"]
         render_html('<div class="rw-form-section-title">Budget</div>')
-        total_budget = st.slider(
-            "Total budget for all travellers (USD)",
-            min_value=300,
-            max_value=20000,
-            value=int(min(20000, max(300, st.session_state.get("prefill_budget", 2400)))),
-            step=100,
-            format="$%d",
-        )
-        st.caption("All budget outputs are planning estimates rather than live flight or hotel quotes.")
+        if cur == "INR":
+            default_inr = int(round(convert_from_usd(st.session_state.get("prefill_budget", 2400), "INR", fx_snap) / 5000) * 5000)
+            budget_input = st.slider(
+                "Total budget for all travellers (INR ₹)",
+                min_value=15000,
+                max_value=1500000,
+                value=max(15000, min(1500000, default_inr)),
+                step=5000,
+                format="₹%d",
+            )
+            st.caption(f"Selected: **{format_inr_compact(budget_input)}** · {fx_snap.disclaimer('INR')}")
+            total_budget = round(convert_to_usd(budget_input, "INR", fx_snap), 2)
+        else:
+            default_local = int(round(convert_from_usd(st.session_state.get("prefill_budget", 2400), cur, fx_snap) / 100) * 100)
+            local_max = int(round(convert_from_usd(20000, cur, fx_snap) / 100) * 100)
+            local_min = max(100, int(round(convert_from_usd(300, cur, fx_snap) / 50) * 50))
+            budget_input = st.slider(
+                f"Total budget for all travellers ({cur})",
+                min_value=local_min,
+                max_value=max(local_min + 500, local_max),
+                value=max(local_min, min(local_max, default_local)),
+                step=100,
+                format=f"{cur_sym}%d",
+            )
+            st.caption(fx_snap.disclaimer(cur))
+            total_budget = round(convert_to_usd(budget_input, cur, fx_snap), 2)
 
         render_html('<div class="rw-form-section-title">Travel and stay preferences</div>')
         s1, s2, s3 = st.columns(3)
@@ -664,7 +734,7 @@ def page_plan_trip(storage: TripStorage, config) -> None:
             interests=interests,
             food_preferences=food_pref,
             accommodation_pref=accommodation_pref,
-            special_notes=special_notes,
+            special_notes=f"[{companion_mode} trip · Display currency: {active_currency()}] {special_notes}".strip(),
         )
         if errors:
             for err in errors:
@@ -937,10 +1007,10 @@ def _render_saved_library_section(storage: TripStorage, compact_header: bool = F
                   </div>
                   <div style="font-size:0.84rem;color:#777C76;margin-top:0.2rem;">{esc(row['title'])}</div>
                   <div style="font-size:0.82rem;color:#252824;margin-top:0.45rem;">
-                    <strong>{esc(row['start_date'])}</strong> to <strong>{esc(row['end_date'])}</strong>
+                    <strong>{esc(fmt_date(row['start_date']))}</strong> to <strong>{esc(fmt_date(row['end_date']))}</strong>
                     &nbsp;&middot;&nbsp; {row['travelers']} traveller{'s' if row['travelers']>1 else ''}
-                    &nbsp;&middot;&nbsp; Budget <strong>${row['user_budget_usd']:,.0f}</strong>
-                    (est. ${row['estimated_total_usd']:,.0f})
+                    &nbsp;&middot;&nbsp; Budget <strong>{esc(money(row['user_budget_usd']))}</strong>
+                    (est. {esc(money(row['estimated_total_usd']))})
                   </div>
                 </div>
                 """)
@@ -957,7 +1027,12 @@ def _render_saved_library_section(storage: TripStorage, compact_header: bool = F
             if loaded_for_pdf:
                 st.download_button(
                     "PDF",
-                    data=generate_itinerary_pdf(loaded_for_pdf),
+                    data=generate_itinerary_pdf(
+                        loaded_for_pdf,
+                        currency=active_currency(),
+                        fx_snapshot=get_exchange_rates(),
+                        date_format=active_date_format(),
+                    ),
                     file_name=f"roamwise-{row['plan_id']}.pdf",
                     mime="application/pdf",
                     key=f"pdf_{row['plan_id']}",
@@ -1020,7 +1095,12 @@ def page_itinerary(storage: TripStorage) -> None:
             storage.save_trip(plan)
             st.toast("Saved to My Itineraries.")
     with ac2:
-        pdf_bytes = generate_itinerary_pdf(plan)
+        pdf_bytes = generate_itinerary_pdf(
+            plan,
+            currency=active_currency(),
+            fx_snapshot=get_exchange_rates(),
+            date_format=active_date_format(),
+        )
         st.download_button(
             "Download PDF",
             data=pdf_bytes,
@@ -1043,13 +1123,13 @@ def page_itinerary(storage: TripStorage) -> None:
         <div class="rw-stat-strip">
           <div class="rw-stat-cell">
             <div class="rw-stat-label">Estimated total</div>
-            <div class="rw-stat-value">${plan.budget_breakdown.total_estimated_usd:,.0f}</div>
-            <div class="rw-stat-hint">of ${plan.request.total_budget_usd:,.0f} budget</div>
+            <div class="rw-stat-value">{esc(money(plan.budget_breakdown.total_estimated_usd))}</div>
+            <div class="rw-stat-hint">of {esc(money(plan.request.total_budget_usd))} budget</div>
           </div>
           <div class="rw-stat-cell">
             <div class="rw-stat-label">Trip length</div>
             <div class="rw-stat-value">{plan.request.duration_days} days</div>
-            <div class="rw-stat-hint">{esc(plan.request.start_date)} to {esc(plan.request.end_date)}</div>
+            <div class="rw-stat-hint">{esc(fmt_date(plan.request.start_date))} to {esc(fmt_date(plan.request.end_date))}</div>
           </div>
           <div class="rw-stat-cell">
             <div class="rw-stat-label">Travellers</div>
@@ -1078,7 +1158,7 @@ def page_itinerary(storage: TripStorage) -> None:
     with tab_days:
         for day in plan.days:
             with st.expander(
-                f"Day {day.day_number} · {day.date_str} — {day.theme}  (${day.daily_estimated_cost_usd:,.0f} est. · {day.walking_distance_km:.1f} km walk)",
+                f"Day {day.day_number} · {fmt_date(day.date_str)} — {day.theme}  ({money(day.daily_estimated_cost_usd)} est. · {day.walking_distance_km:.1f} km walk)",
                 expanded=(day.day_number <= 2),
             ):
                 st.caption(f"Neighborhood focus: {day.neighborhood_focus}")
@@ -1109,7 +1189,7 @@ def page_itinerary(storage: TripStorage) -> None:
                           <div class="rw-tl-content">
                             <div class="rw-tl-head">
                               <div class="rw-tl-title">{esc(b.title)}</div>
-                              <div class="rw-tl-cost">Est. ~${b.estimated_cost_usd:,.0f}</div>
+                              <div class="rw-tl-cost">Est. ~{esc(money(b.estimated_cost_usd))}</div>
                             </div>
                             <div class="rw-tl-desc">{esc(b.description)}</div>
                             <div class="rw-tl-meta">
@@ -1139,7 +1219,7 @@ def page_itinerary(storage: TripStorage) -> None:
                         <div class="rw-card" style="padding:0.9rem 1.05rem;margin-bottom:0.6rem;">
                           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.4rem;">
                             <strong>{esc(d.name)}</strong>
-                            <span class="rw-tag">{esc(d.price_tier)} &middot; ~${d.estimated_cost_per_person_usd:,.0f}/person</span>
+                            <span class="rw-tag">{esc(d.price_tier)} &middot; ~{esc(money(d.estimated_cost_per_person_usd))}/person</span>
                           </div>
                           <div style="font-size:0.81rem;color:#777C76;margin:0.15rem 0 0.35rem 0;">{esc(d.cuisine)} &middot; {esc(d.meal_type)}</div>
                           <div style="font-size:0.86rem;">Signature: {esc(d.signature_dish)}</div>
@@ -1216,6 +1296,11 @@ def page_itinerary(storage: TripStorage) -> None:
                       <div style="font-size:0.81rem;color:#777C76;margin-top:0.25rem;">Recommendation: {esc(iss.recommendation)}</div>
                     </div>
                     """)
+        if not is_domestic_india(plan.request.destination) and st.session_state.get("pref_country", "India") == "India":
+            visa = get_visa_guidance_for_india(plan.request.destination)
+            st.markdown("#### Passport & visa note (India travellers)")
+            st.info(f"{visa['summary']} Official source: [{visa['label']}]({visa['official_url']})")
+
         q1, q2 = st.columns(2)
         with q1:
             st.markdown("#### Practical travel tips")
@@ -1247,10 +1332,16 @@ def page_budget() -> None:
         return
 
     bb = plan.budget_breakdown
-    render_html(f'<div class="rw-notice">{esc(bb.disclaimer)}</div>')
+    cur = active_currency()
+    fx_snap = get_exchange_rates()
+    cur_meta = SUPPORTED_CURRENCIES[cur]
+    sym = cur_meta["symbol"]
+    rate = fx_snap.rate_for(cur)
+
+    render_html(f'<div class="rw-notice">{esc(fx_snap.disclaimer(cur))}</div>')
     if not bb.within_budget:
         st.warning(
-            f"Estimated total exceeds your target budget by ~${abs(bb.remaining_or_over_usd):,.0f}. "
+            f"Estimated total exceeds your target budget by ~{money(abs(bb.remaining_or_over_usd))}. "
             "Review the saving suggestions below or adjust accommodation/duration in Plan a Trip."
         )
     elif bb.utilization_pct >= 92:
@@ -1260,19 +1351,34 @@ def page_budget() -> None:
         )
 
     counters_html = build_budget_counters_html(
-        total_estimated=bb.total_estimated_usd,
-        user_budget=bb.user_budget_usd,
-        remaining_or_over=bb.remaining_or_over_usd,
-        per_person=bb.per_person_total_usd,
-        daily_avg=bb.daily_estimated_usd,
+        total_estimated=convert_from_usd(bb.total_estimated_usd, cur, fx_snap),
+        user_budget=convert_from_usd(bb.user_budget_usd, cur, fx_snap),
+        remaining_or_over=convert_from_usd(bb.remaining_or_over_usd, cur, fx_snap),
+        per_person=convert_from_usd(bb.per_person_total_usd, cur, fx_snap),
+        daily_avg=convert_from_usd(bb.daily_estimated_usd, cur, fx_snap),
         utilization_pct=bb.utilization_pct,
         within_budget=bb.within_budget,
         travelers=plan.request.travelers,
         duration_days=plan.request.duration_days,
+        currency_symbol=sym,
+        locale=cur_meta["locale"],
+        formatted_total=money(bb.total_estimated_usd),
+        formatted_budget=money(bb.user_budget_usd),
     )
     st.iframe(counters_html, height=168)
 
-    df_cat = pd.DataFrame([c.model_dump() for c in bb.categories])
+    df_cat = pd.DataFrame([
+        {
+            "category": c.category,
+            "estimated_local": round(c.estimated_usd * rate, 2),
+            "estimated_label": money(c.estimated_usd),
+            "share_pct": c.share_pct,
+            "per_person_local": round(c.per_person_usd * rate, 2),
+            "per_person_label": money(c.per_person_usd),
+            "notes": c.notes,
+        }
+        for c in bb.categories
+    ])
     chart_font = dict(color="#252824", family="Inter, sans-serif", size=12)
 
     ch1, ch2 = st.columns(2)
@@ -1281,10 +1387,10 @@ def page_budget() -> None:
             fig_donut = px.pie(
                 df_cat,
                 names="category",
-                values="estimated_usd",
+                values="estimated_local",
                 hole=0.58,
                 color_discrete_sequence=CHART_PALETTE,
-                title="Cost allocation by category",
+                title=f"Cost allocation by category ({cur})",
             )
             fig_donut.update_traces(textinfo="percent", textfont_size=11)
             fig_donut.update_layout(
@@ -1301,14 +1407,15 @@ def page_budget() -> None:
 
     with ch2:
         with st.container(border=True):
+            sorted_cat = df_cat.sort_values("estimated_local", ascending=True)
             fig_bar = px.bar(
-                df_cat.sort_values("estimated_usd", ascending=True),
-                x="estimated_usd",
+                sorted_cat,
+                x="estimated_local",
                 y="category",
                 orientation="h",
-                text_auto="$.0f",
-                color_discrete_sequence=["#285C45"],
-                title="Estimated spend by category (USD)",
+                text="estimated_label",
+                color_discrete_sequence=["#234B3A"],
+                title=f"Estimated spend by category ({cur})",
             )
             fig_bar.update_traces(textposition="outside")
             fig_bar.update_layout(
@@ -1319,7 +1426,7 @@ def page_budget() -> None:
                 title_font=dict(family="Manrope, Inter, sans-serif", size=15, color="#252824"),
                 xaxis=dict(title="", gridcolor="#E8EAE6", zeroline=False),
                 yaxis=dict(title=""),
-                margin=dict(t=46, b=24, l=10, r=42),
+                margin=dict(t=46, b=24, l=10, r=58),
                 height=340,
                 transition=dict(duration=500, easing="cubic-in-out"),
             )
@@ -1329,16 +1436,20 @@ def page_budget() -> None:
     with ch3:
         with st.container(border=True):
             df_days = pd.DataFrame([
-                {"Day": f"Day {d.day_number}", "Estimated Spend (USD)": d.daily_estimated_cost_usd}
+                {
+                    "Day": f"Day {d.day_number}",
+                    "Estimated": round(d.daily_estimated_cost_usd * rate, 2),
+                    "Label": money(d.daily_estimated_cost_usd),
+                }
                 for d in plan.days
             ])
             fig_days = px.bar(
                 df_days,
                 x="Day",
-                y="Estimated Spend (USD)",
-                text_auto="$.0f",
+                y="Estimated",
+                text="Label",
                 color_discrete_sequence=["#6B8F7C"],
-                title="Estimated daily on-ground spend",
+                title=f"Estimated daily on-ground spend ({cur})",
             )
             fig_days.update_traces(textposition="outside")
             fig_days.update_layout(
@@ -1356,23 +1467,25 @@ def page_budget() -> None:
 
     with ch4:
         with st.container(border=True):
+            est_loc = round(bb.total_estimated_usd * rate, 0)
+            bud_loc = round(bb.user_budget_usd * rate, 0)
             fig_gauge = go.Figure(
                 go.Indicator(
                     mode="gauge+number+delta",
-                    value=bb.total_estimated_usd,
+                    value=est_loc,
                     delta={
-                        "reference": bb.user_budget_usd,
-                        "increasing": {"color": "#C77B5B"},
-                        "decreasing": {"color": "#285C45"},
+                        "reference": bud_loc,
+                        "increasing": {"color": "#B96B4B"},
+                        "decreasing": {"color": "#234B3A"},
                     },
-                    number={"prefix": "$", "font": {"color": "#252824", "family": "Manrope, sans-serif", "size": 28}},
-                    title={"text": "Estimated vs. budget target", "font": {"color": "#252824", "family": "Manrope, sans-serif", "size": 15}},
+                    number={"prefix": sym, "valueformat": ",.0f", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 24}},
+                    title={"text": f"Estimated vs. target ({cur})", "font": {"color": "#252820", "family": "Inter, sans-serif", "size": 15}},
                     gauge={
-                        "axis": {"range": [0, max(bb.user_budget_usd * 1.25, bb.total_estimated_usd * 1.15)], "tickcolor": "#777C76"},
-                        "bar": {"color": "#285C45" if bb.within_budget else "#C77B5B"},
-                        "bgcolor": "#F2F3EE",
+                        "axis": {"range": [0, max(bud_loc * 1.25, est_loc * 1.15)], "tickcolor": "#5E635A"},
+                        "bar": {"color": "#234B3A" if bb.within_budget else "#B96B4B"},
+                        "bgcolor": "#F1F0E8",
                         "borderwidth": 0,
-                        "threshold": {"line": {"color": "#252824", "width": 2.5}, "thickness": 0.78, "value": bb.user_budget_usd},
+                        "threshold": {"line": {"color": "#252820", "width": 2.5}, "thickness": 0.78, "value": bud_loc},
                     },
                 )
             )
@@ -1385,12 +1498,12 @@ def page_budget() -> None:
             st.plotly_chart(fig_gauge, width="stretch")
 
     st.markdown("### Breakdown table")
-    display_df = df_cat.rename(
+    display_df = df_cat[["category", "estimated_label", "share_pct", "per_person_label", "notes"]].rename(
         columns={
             "category": "Category",
-            "estimated_usd": "Estimated (USD)",
+            "estimated_label": f"Estimated ({cur})",
             "share_pct": "Share (%)",
-            "per_person_usd": "Per person (USD)",
+            "per_person_label": f"Per person ({cur})",
             "notes": "Notes",
         }
     )
@@ -1435,6 +1548,45 @@ def page_settings(storage: TripStorage, config) -> None:
             st.caption(f"Configured model: `{cfg.model_name}` · Vertex AI: `{cfg.use_vertex_ai}`")
         else:
             render_html('<div class="rw-notice">No Gemini API key detected in this session or <code>.env</code>. The app is running in offline Demo Mode.</div>')
+
+    with st.container(border=True):
+        st.markdown("#### Regional & currency preferences")
+        r1, r2, r3 = st.columns(3)
+        cur_codes = list(SUPPORTED_CURRENCIES.keys())
+        with r1:
+            sel_cur = st.selectbox(
+                "Display currency",
+                cur_codes,
+                index=cur_codes.index(active_currency()),
+                format_func=lambda c: SUPPORTED_CURRENCIES[c]["name"],
+                key="settings_currency",
+            )
+            st.session_state["pref_currency"] = sel_cur
+        with r2:
+            sel_country = st.selectbox(
+                "Home country",
+                ["India", "United States", "United Kingdom", "European Union", "Japan", "Singapore", "Other"],
+                index=["India", "United States", "United Kingdom", "European Union", "Japan", "Singapore", "Other"].index(
+                    st.session_state.get("pref_country", "India")
+                ) if st.session_state.get("pref_country", "India") in ["India", "United States", "United Kingdom", "European Union", "Japan", "Singapore", "Other"] else 0,
+                key="settings_country",
+            )
+            st.session_state["pref_country"] = sel_country
+        with r3:
+            sel_dfmt = st.selectbox(
+                "Date format",
+                ["DD-MM-YYYY", "YYYY-MM-DD"],
+                index=0 if active_date_format() == "DD-MM-YYYY" else 1,
+                key="settings_date_fmt",
+            )
+            st.session_state["pref_date_format"] = sel_dfmt
+
+        fx_info = get_exchange_rates()
+        st.caption(
+            f"Locale: `en-IN` · Timezone: `{st.session_state.get('pref_timezone', 'Asia/Kolkata')}` · "
+            f"Units: Metric (`km`, `°C`, `kg`) · Time: `12-hour` · Phone default: `+91`"
+        )
+        st.caption(fx_info.disclaimer(sel_cur))
 
     with st.container(border=True):
         st.markdown("#### Application preferences")

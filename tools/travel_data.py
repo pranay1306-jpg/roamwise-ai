@@ -87,6 +87,56 @@ FEATURED_DESTINATIONS: list[dict] = [
     },
 ]
 
+# Authoritative Indian passport/visa reference links (no fabricated approvals or live fee guarantees)
+INDIA_VISA_GUIDANCE: dict[str, dict[str, str]] = {
+    "japan": {
+        "summary": "Indian passport holders typically require a tourist visa or eligible e-Visa prior to travel. Confirm current document requirements and processing times directly with VFS / Embassy of Japan.",
+        "official_url": "https://www.in.emb-japan.go.jp/itpr_en/Visa.html",
+        "label": "Embassy of Japan in India — Visa Info",
+    },
+    "portugal": {
+        "summary": "Indian passport holders require a Schengen short-stay (Type C) visa before departure. Apply early via the official Portuguese consulate / VFS Global channel.",
+        "official_url": "https://vistos.mne.gov.pt/en/",
+        "label": "Portugal Ministry of Foreign Affairs — Visas",
+    },
+    "indonesia": {
+        "summary": "Indian passport holders are commonly eligible for Visa on Arrival / e-VOA for short tourist stays. Verify current entry rules, passport validity, and fees on the official Indonesian Immigration portal.",
+        "official_url": "https://evisa.imigrasi.go.id/",
+        "label": "Official Indonesia e-VOA Portal",
+    },
+    "iceland": {
+        "summary": "Indian passport holders require a Schengen short-stay visa to enter Iceland. Review current requirements and biometric appointments via official channels.",
+        "official_url": "https://island.is/en/do-you-need-a-visa",
+        "label": "Official Iceland Visa Portal",
+    },
+    "mexico": {
+        "summary": "Indian passport holders typically require a tourist visa unless holding valid qualifying visas/residency (e.g., US, UK, Schengen, Japan). Confirm directly with the Embassy of Mexico.",
+        "official_url": "https://embamex.sre.gob.mx/india/index.php/en/",
+        "label": "Embassy of Mexico in India",
+    },
+    "default_international": {
+        "summary": "Ensure your Indian passport has at least 6 months validity from return date, carry travel insurance, and check official embassy advisories before booking non-refundable tickets.",
+        "official_url": "https://www.mea.gov.in/",
+        "label": "Ministry of External Affairs, India",
+    },
+}
+
+
+def get_visa_guidance_for_india(destination: str) -> dict[str, str]:
+    """Return authoritative official visa-reference guidance for Indian passport holders."""
+    dl = (destination or "").lower()
+    if any(k in dl for k in ("kyoto", "tokyo", "osaka", "japan")):
+        return INDIA_VISA_GUIDANCE["japan"]
+    if any(k in dl for k in ("lisbon", "porto", "portugal")):
+        return INDIA_VISA_GUIDANCE["portugal"]
+    if any(k in dl for k in ("bali", "ubud", "jakarta", "indonesia")):
+        return INDIA_VISA_GUIDANCE["indonesia"]
+    if any(k in dl for k in ("reykjavik", "iceland")):
+        return INDIA_VISA_GUIDANCE["iceland"]
+    if any(k in dl for k in ("oaxaca", "mexico")):
+        return INDIA_VISA_GUIDANCE["mexico"]
+    return INDIA_VISA_GUIDANCE["default_international"]
+
 # Deep curated profiles for rich offline Demo Mode generation & map centering
 CURATED_PROFILES: dict[str, dict] = {
     "kyoto": {
