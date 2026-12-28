@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="RoamWise logo">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#234B3A"/>
+  <circle cx="64" cy="64" r="38" fill="none" stroke="#B89B6A" stroke-width="3.2"/>
+  <polygon points="64,32 75,64 64,57 53,64" fill="#B89B6A"/>
+  <polygon points="64,96 75,64 64,71 53,64" fill="#F8F7F0"/>
+  <circle cx="64" cy="64" r="5" fill="#234B3A" stroke="#F8F7F0" stroke-width="2"/>
+</svg>
